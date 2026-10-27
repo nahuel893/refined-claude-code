@@ -18,7 +18,7 @@ Claude Code mods (function-hooks plugins) published as one marketplace. Public r
   - `/skin`, which offers 11 theme presets and writes the colors through `$.config.set`.
   - `panelBackground`, which paints inside the engine's grey pane frame.
   - a transcript scrollbar: a one-character clickable column on the panel's left edge (track, thumb marking the viewport, a click jumps to the message at that height; the bottom cell returns to the latest). It reads each transcript row's `onScreen` in the row hooks and scrolls with `$.ui.scroll` from the Button's press.
-- **command-register**: `/cc` opens a focused pane (docked beside the transcript in fullscreen, inline above the prompt otherwise) with the shell commands Claude gave, message by message: `‹` `›` (or `h` `l`) switch message, a digit or Enter copies a command, typing filters; `/cc <n>` copies command n of the latest message. Mouse clicks need `"tui": "fullscreen"`.
+- **command-register**: `/cc` opens a focused pane (docked beside the transcript in fullscreen, inline above the prompt otherwise) with the shell commands Claude gave, message by message: `‹` `›` (or `h` `l`) switch message, a digit or Enter copies a command, typing filters; `/cc <n>` copies command n of the latest message. Mouse clicks need `"tui": "fullscreen"`. The register is also written to `~/.cache/refined-claude-code/projects/<cwd slug>/<session id>/commands.json` on every change and restored from it at session start, so a background or a restart of the same session keeps it.
 - **board**: `/board` asks a model (Haiku by default, configurable) to rewrite this session's done `✓` / pending `○` / waiting `◇` list into `~/.cache/refined-claude-code/projects/<cwd slug>/<session id>/board.md`. A new session starts from an empty board. Claude keeps the same file through the `mcp__board__board` tool (`add`, `done <n>`, `wait <n>`), with a one-line hint at session start, a reminder after `reminderTurns` quiet turns (default 5), and the numbered list once after an outside change. `/board` and the tool share an in-memory lock: tool calls wait at most about 7 s (the hook budget is 10 s), and a stale `done`/`wait` after a rewrite is refused with the new list.
 - **summarize**: `/summ` asks a model (Haiku by default, configurable) for a session summary in `~/.cache/refined-claude-code/projects/<cwd slug>/<session id>/summary.md`.
 
@@ -43,7 +43,7 @@ The panel reuses the user's status line script, which lives outside this repo:
   - `claude plugin test plugins/<mod>`
   - `tsc -p plugins/<mod>`, once the engine has laid the types in `.claude-plugin/types/` (gitignored).
 - Test-first for behavior changes. Observe RED, then GREEN. Regression tests sit next to the code they guard.
-- Last known test counts: openskin 126, command-register 33, board 28, summarize 9.
+- Last known test counts: openskin 126, command-register 42, board 28, summarize 9.
 - Artifacts (code, comments, docs, commit messages) are in English.
 
 ## Commits and publishing
