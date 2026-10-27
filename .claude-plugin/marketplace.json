@@ -15,8 +15,8 @@
     {
       "name": "command-register",
       "source": "./plugins/command-register",
-      "description": "A numbered register of the shell commands Claude gives: /cc lists them to copy one with its digit.",
-      "version": "0.2.0",
+      "description": "A register of the shell commands Claude gives: /cc opens a panel to browse them message by message and copy one.",
+      "version": "0.3.0",
       "category": "productivity"
     },
     {

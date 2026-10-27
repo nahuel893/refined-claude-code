@@ -1,19 +1,19 @@
 import type { Engine } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, PaneOpenArgs } from 'claude-code'
 
-/** The band above the prompt as the terminal hands it to the mod's `ui.render` hook. */
-export const band = (maxRows = 14) =>
+/** The `/cc` pane as the surface hands it to the mod's `ui.render` hook (docked, with the keys). */
+export const pane = (bodyRows = 30, bodyColumns = 80) =>
   ({
     plugin: 'command-register',
-    component: 'AbovePrompt',
-    requestId: 'above-prompt',
+    component: 'Pane',
+    requestId: 'cc',
     surface: 'terminal',
     props: {
-      hasSurvey: false,
-      isWorking: false,
-      maxRows,
-      bodyColumns: 100,
-      scroll: { offset: 0, bodyRows: maxRows - 1 },
+      title: 'Commands',
+      isFocused: true,
+      bodyColumns,
+      placement: 'dock',
+      scroll: { offset: 0, bodyRows },
       view: {},
     },
   }) as const
@@ -28,13 +28,16 @@ export const reply = (uuid: string, text: string, agentId?: string) => ({
 })
 
 /**
- * Stands in for the engine beneath the mod: the command registration and the clipboard, whose
- * writes it keeps so a test reads what `/cc` copied. The register is read back through `/cc <n>`,
- * as the person reads it: the kit's `$.state` is the mod's alone.
+ * Stands in for the engine beneath the mod: the command registration, the clipboard (whose writes
+ * it keeps so a test reads what `/cc` copied) and the pane (the opens and closes it was asked for).
+ * The register is read back through `/cc <n>`, as the person reads it: the kit's `$.state` is the
+ * mod's alone.
  */
-export const engine = async ($: Engine, on: On) => {
+export const engine = async ($: Engine, on: On, clipboard: { isCopied: true } | { isCopied: false; reason: string } = { isCopied: true }) => {
   const copied: string[] = []
   const toasts: string[] = []
+  const opened: PaneOpenArgs[] = []
+  const closed: string[] = []
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
@@ -43,22 +46,32 @@ export const engine = async ($: Engine, on: On) => {
     toasts.push(e.text)
     return { value: undefined }
   })
-  // What the engine (or a plugin beneath) draws in the band: the list must keep it.
+  on('ui.open', (_, e) => {
+    opened.push(e)
+    return { value: { isPlaced: true as const } }
+  })
+  on('ui.close', (_, e) => {
+    closed.push(e.id)
+    return { value: undefined }
+  })
+  // The engine draws nothing of its own in the pane: the mod owns its whole body.
   on('ui.render', ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine</Text>
+    const { Box } = $.ui.resolve(e)
+    return <Box />
   })
   on('ui.focus', () => ({ value: {} }))
   on('ui.copy', (_, e) => {
     copied.push(e.text)
-    return { value: { isCopied: true as const } }
+    return { value: clipboard }
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   return {
     copied,
     toasts,
+    opened,
+    closed,
     /** Runs `/cc <args>` and answers its output line. */
-    cc: async (args = '') => (await $.command.run({ command: 'cc', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })).text,
+    cc: async (args = '') => (await $.command.run({ command: 'cc', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } })).text,
   }
 }
