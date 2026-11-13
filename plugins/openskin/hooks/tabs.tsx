@@ -36,13 +36,16 @@ export async function showTab($: EngineInterface, tab: PanelTab): Promise<void> 
 
 export type TabBarUi = Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>
 
-/** Where the panel stands with the keyboard: filled while it holds the keys, so its letters work. */
-export type FocusMark = { isFocused: boolean; color: string; idleColor: string }
+/**
+ * How the bar is drawn. The square says where the panel stands with the keyboard: filled while it
+ * holds the keys, so its letters work. The shown tab is a block of `fill` with its label in `ink`.
+ */
+export type FocusMark = { isFocused: boolean; color: string; idleColor: string; fill: string; ink: string }
 
 /**
  * The tab bar: a focus square (`■` while the panel holds the keys, `□` otherwise), then one plain
- * Button per tab (`p: Panel`), the shown one at full strength, the rest dim. `onShow` runs once a
- * pressed tab is shown.
+ * Button per tab, each label padded by a space: the shown one a solid block in the accent color,
+ * the rest dim on the panel's own background. `onShow` runs once a pressed tab is shown.
  */
 export function drawTabBar(
   { Box, Button, Text }: TabBarUi,
@@ -52,11 +55,12 @@ export function drawTabBar(
   focus: FocusMark,
 ) {
   return (
-    <Box flexDirection="row" gap={2} paddingX={1}>
+    <Box flexDirection="row" gap={1} paddingX={1}>
       <Text color={focus.isFocused ? focus.color : focus.idleColor}>{focus.isFocused ? '■' : '□'}</Text>
       {TABS.map(tab => (
         <Button
           key={`tab:${tab.id}`}
+          label={tab.label}
           hotkey={tab.hotkey}
           plain
           dimColor={tab.id !== current}
@@ -65,7 +69,11 @@ export function drawTabBar(
             await onShow(tab.id)
           }}
         >
-          {tab.label}
+          {tab.id === current ? (
+            <Text backgroundColor={focus.fill} color={focus.ink}>{` ${tab.label} `}</Text>
+          ) : (
+            <Text>{` ${tab.label} `}</Text>
+          )}
         </Button>
       ))}
     </Box>
