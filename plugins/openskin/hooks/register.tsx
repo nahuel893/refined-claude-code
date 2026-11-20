@@ -58,7 +58,9 @@ export const register: Register = (on, options) => {
     if (opencodeStyle) {
       if (e.props.isSummary) return drawSummary(ui, await next({ ...e, props: { ...e.props, isFirstOfReply: false } }))
 
-      return drawReply(ui, $, theme, commandFrames ? splitCommands(e.props.text) : asProse(e.props.text), copy)
+      const segments = commandFrames ? splitCommands(e.props.text) : asProse(e.props.text)
+
+      return drawReply(ui, $, theme, segments, copy, e.surface === 'terminal')
     }
 
     // Commands framed in the engine's own transcript: a summary or a reply with no

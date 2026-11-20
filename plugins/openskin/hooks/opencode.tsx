@@ -1,6 +1,7 @@
 import type { Elements, EngineInterface, On, RenderChildren } from 'claude-code'
 import { drawCommand, ENGINE_GUTTER, type CopyContext, type Segment } from './commands'
 import type { Tracker } from './scrollbar'
+import { drawTable, splitTables } from './tables'
 import { paint, type Theme } from './theme'
 
 /** The origins of a user row that are the person's own prompt: typed, sent from a phone, or a host app's. */
@@ -84,7 +85,8 @@ const ROOMY: Air = { above: 1, top: 1, bottom: 1 }
  * A reply on a band of the theme's `background`: no bullet, no bar, the blocks' side
  * gutters, its text starting at TEXT_INDENT as a block's does, its shell commands framed.
  * A row clear above it (see Air) keeps it off a block; a row of air inside, top and
- * bottom, keeps the text off the band's edges.
+ * bottom, keeps the text off the band's edges. With `tables` (the terminal), the markdown
+ * tables in the prose are drawn as columns that fit the band (see `tables.tsx`).
  */
 export function drawReply(
   ui: Ui,
@@ -92,6 +94,7 @@ export function drawReply(
   theme: Theme,
   segments: Segment[],
   copy?: CopyContext,
+  tables = false,
 ) {
   return (
     <ui.Box
@@ -104,13 +107,18 @@ export function drawReply(
       paddingY={1}
       gap={1}
     >
-      {segments.map((segment, i) =>
-        segment.kind === 'prose' ? (
-          <ui.Markdown key={`prose:${i}`} text={segment.text} />
-        ) : (
-          drawCommand(ui, $, theme, segment, `command:${i}`, copy)
-        ),
-      )}
+      {segments.flatMap((segment, i) => {
+        if (segment.kind === 'command') return [drawCommand(ui, $, theme, segment, `command:${i}`, copy)]
+        if (!tables) return [<ui.Markdown key={`prose:${i}`} text={segment.text} />]
+
+        return splitTables(segment.text).map((piece, j) =>
+          piece.kind === 'prose' ? (
+            <ui.Markdown key={`prose:${i}:${j}`} text={piece.text} />
+          ) : (
+            drawTable(ui, theme, piece.table, `table:${i}:${j}`)
+          ),
+        )
+      })}
     </ui.Box>
   )
 }
