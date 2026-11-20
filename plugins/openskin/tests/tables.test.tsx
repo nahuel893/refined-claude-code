@@ -123,3 +123,32 @@ test(
     await ui.unmount()
   },
 )
+
+test('a column is as wide as its cells on screen: emoji and CJK characters take two columns', async $ => {
+  const text = ['| Check | Result |', '|---|---|', '| lint | ✅ Passed |', '| city | 東京 |'].join('\n')
+  const ui = await $.ui.mount({ ...message(text), surface: 'terminal' })
+  expect(cells(await ui.findAll({ type: 'Box' })).map(cell => cell.props.width)).toEqual([7, 9, 7, 9, 7, 9])
+  await ui.unmount()
+})
+
+test('a cell is inline text: a leading list, heading, quote or rule marker is escaped, emphasis is not', async $ => {
+  const text = ['| A | B | C |', '|---|---|---|', '| - | 1. | # x |', '| > q | --- | **bold** |'].join('\n')
+  const ui = await $.ui.mount({ ...message(text), surface: 'terminal' })
+  expect((await ui.findAll({ type: 'Markdown' })).map(node => node.text)).toEqual([
+    '\\-',
+    '1\\.',
+    '\\# x',
+    '\\> q',
+    '\\---',
+    '**bold**',
+  ])
+  await ui.unmount()
+})
+
+test('a table inside a list item, at any indent, stays the engine markdown', async $ => {
+  for (const text of ['- item\n  | A | B |\n  |---|---|\n  | 1 | 2 |', '1. Step\n   | A | B |\n   |---|---|\n   | 1 | 2 |']) {
+    const ui = await $.ui.mount({ ...message(text), surface: 'terminal' })
+    expect((await ui.findAll({ type: 'Markdown' })).map(node => node.text)).toEqual([text])
+    await ui.unmount()
+  }
+})

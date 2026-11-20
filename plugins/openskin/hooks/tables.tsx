@@ -48,6 +48,9 @@ export const splitRow = (line: string): string[] => {
 /** A table row is at most three spaces in and holds a pipe; deeper is code or a list item's. */
 const isRowLine = (line: string) => /^ {0,3}[^\s>]/.test(line) && line.includes('|')
 
+/** A table's header starts at the margin: an indented one belongs to the list item above it. */
+const isHeaderLine = (line: string) => /^[^\s>]/.test(line) && line.includes('|')
+
 const isDelimiter = (line: string, columns: number) => {
   if (!isRowLine(line)) return false
   const cells = splitRow(line)
@@ -88,7 +91,7 @@ export const splitTables = (text: string): Piece[] => {
       continue
     }
 
-    const header = isRowLine(line) ? splitRow(line) : []
+    const header = isHeaderLine(line) ? splitRow(line) : []
     if (header.length === 0 || i + 1 >= lines.length || !isDelimiter(lines[i + 1]!, header.length)) {
       prose.push(line)
       continue
@@ -118,9 +121,25 @@ export const shownText = (cell: string) =>
     .replace(/\*\*|__|`/g, '')
     .replace(/(^|[^\w*])[*_]([^*_]+)[*_](?=$|[^\w*])/g, '$1$2')
 
+const WIDE = /[\p{Emoji_Presentation}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60\uffe0-\uffe6]/u
+const ZERO = /[\p{M}\u200b-\u200f\ufe00-\ufe0f]/u
+
+/** Columns a text takes on screen: emoji and CJK take two, combining marks and joiners none. */
+export const screenWidth = (text: string) =>
+  [...text].reduce((width, char) => width + (ZERO.test(char) ? 0 : WIDE.test(char) ? 2 : 1), 0)
+
 /** Each column's natural width: its longest cell as shown, at least one. */
 export const columnWidths = ({ header, rows }: Table): number[] =>
-  header.map((cell, k) => Math.max(1, ...[cell, ...rows.map(row => row[k] ?? '')].map(text => [...shownText(text)].length)))
+  header.map((cell, k) => Math.max(1, ...[cell, ...rows.map(row => row[k] ?? '')].map(text => screenWidth(shownText(text)))))
+
+/**
+ * A cell as inline markdown: `Markdown` draws blocks, so a leading list, heading, quote or rule
+ * marker (`-`, `1.`, `# x`, `> q`, `---`) is escaped to stay text, as it is in a table.
+ */
+export const inlineCell = (cell: string) => {
+  if (/^([-*_])( *\1){2,} *$/.test(cell) || /^(#{1,6}|[-+*])(?=\s|$)/.test(cell) || cell.startsWith('>')) return `\\${cell}`
+  return cell.replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2')
+}
 
 export type TableUi = Pick<Elements['terminal'], 'Box' | 'Text' | 'Markdown'>
 
@@ -165,7 +184,7 @@ export function drawTable({ Box, Text, Markdown }: TableUi, theme: Theme, table:
       {table.rows.map((row, r) => (
         <Box key={`row:${r}`} flexDirection="row" alignItems="stretch">
           {row.map((text, k) =>
-            cell(k, text ? <Markdown text={text} /> : <Text> </Text>, r % 2 === 0 ? stripe : undefined),
+            cell(k, text ? <Markdown text={inlineCell(text)} /> : <Text> </Text>, r % 2 === 0 ? stripe : undefined),
           )}
         </Box>
       ))}
