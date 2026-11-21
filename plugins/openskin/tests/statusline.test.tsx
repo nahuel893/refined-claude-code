@@ -127,6 +127,100 @@ test('docked in fullscreen, the panel marks the session so the script leaves the
   await ui.unmount()
 })
 
+/** A session whose band is drawn at the widths given, logging what the panel asks of the engine. */
+const narrowing = async ($: Parameters<Parameters<typeof test>[1]>[0], on: Parameters<Parameters<typeof test>[1]>[1]) => {
+  const calls: string[] = []
+  let isPlaced = true
+  let isOpen = true
+  on('env.get', () => ({ value: '/home/test' }))
+  on('session.id', () => ({ value: 'session-1' }))
+  on('fs.stat', () => ({ deny: 'no input yet' }))
+  on('fs.write', ($, e) => {
+    calls.push(`write ${(e as { path: string }).path}`)
+    return { value: undefined }
+  })
+  on('process.run', ($, e) => {
+    const argv = (e as { argv: string[] }).argv
+    if (argv[0] === 'rm') calls.push(argv.join(' '))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } as never }
+  })
+  on('ui.open', () => {
+    calls.push('open')
+    return { value: isPlaced ? { isPlaced: true } : { isPlaced: false, reason: 'narrow' } }
+  })
+  on('ui.close', () => {
+    calls.push('close')
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({ value: isOpen ? [{ id: 'openskin-status', title: 'Status', isShown: true, isFocused: false, isPlaced }] : [] }))
+  on('command.register', () => ({ value: { command: 'panel' } }))
+  on('store.get', () => ({ value: undefined }))
+  on('session.start', ($, e) => ({ cwd: e.cwd }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  await $.session.start({ cwd: '/project', surface: 'terminal', isInteractive: true })
+
+  const band = async (columns: number) => {
+    const ui = await $.ui.mount({ ...BAND, viewport: { columns, rows: 50, isFullscreen: true }, surface: 'terminal' })
+    await ui.findAll({ type: 'Text' })
+    await ui.unmount()
+  }
+  return { calls, band, place: (placed: boolean) => (isPlaced = placed), closeByHand: () => (isOpen = false) }
+}
+
+const MARK = '/home/test/.cache/openskin/docked/session-1'
+
+test('a terminal narrowed under the dock hides the panel until it widens, and the status line comes back whole', async ($, on) => {
+  const { calls, band, place } = await narrowing($, on)
+
+  await band(200)
+  expect(calls).toEqual(['open', `write ${MARK}`])
+
+  // Under 110 columns the engine would seat the panel over the prompt: it is closed and opened
+  // again unasked, which the engine keeps undrawn until the terminal is wide enough, and the
+  // mark goes, so the status line script prints the whole line again.
+  calls.length = 0
+  await band(90)
+  expect(calls).toEqual(['close', 'open', `rm -f ${MARK}`])
+  place(false)
+
+  // Still narrow: nothing more.
+  calls.length = 0
+  await band(95)
+  expect(calls).toEqual([])
+
+  // Wide again but not yet drawn (an unasked pane waits for 144 columns): no mark.
+  await band(120)
+  expect(calls).toEqual([])
+
+  // Once the engine docks it again, the session is marked again.
+  place(true)
+  await band(150)
+  expect(calls).toEqual([`write ${MARK}`])
+})
+
+test('a panel the person closed stays closed when the terminal narrows', async ($, on) => {
+  const { calls, band, closeByHand } = await narrowing($, on)
+
+  await band(200)
+  closeByHand()
+  calls.length = 0
+  await band(90)
+  expect(calls).toEqual([])
+})
+
+test('a panel the person opened on a narrow terminal stays where the engine put it', async ($, on) => {
+  const { calls, band } = await narrowing($, on)
+
+  // The band's first draw is already narrow: there was no dock to leave, so nothing is hidden.
+  await band(90)
+  await band(90)
+  expect(calls.filter(call => call === 'close' || call.startsWith('rm'))).toEqual([])
+})
+
 test('with nothing stored the band is the engine alone', async ($, on) => {
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)

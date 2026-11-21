@@ -52,6 +52,8 @@ const GIT_TAB_MS = 2500
 /** How often the Docs tab reads the index and the open document while it is shown; never while another tab is. */
 const DOCS_TAB_MS = 2500
 const PANE = 'openskin-status'
+/** The fullscreen terminal's width from which the engine docks a pane beside the transcript. */
+const DOCK_COLUMNS = 110
 /** How long `/panel <tab>` waits after answering before it opens the panel with the keys. */
 const OPEN_DELAY_MS = 100
 const SEPARATOR = / \| /
@@ -394,14 +396,47 @@ export const registerStatusPanel = (on: On, theme: Theme, options: PluginOptions
   // would take rows above the prompt, so the status line stays where it is.
   let isOpened = false
   let isMarked = false
+  // Hidden by a terminal narrowed under the dock, until the engine docks the panel again.
+  let isHidden = false
+  let isBusy = false
+  let lastColumns = 0
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.viewport?.isFullscreen === true && !isOpened) {
+    const columns = e.viewport?.isFullscreen === true ? e.viewport.columns : 0
+    const wasDocked = lastColumns >= DOCK_COLUMNS
+    if (columns > 0) lastColumns = columns
+
+    if (columns > 0 && !isOpened) {
       isOpened = true
       void $.ui.open({ id: PANE, title: 'Status' })
     }
+
+    // Under the dock's width the engine seats an open pane over the prompt, the whole panel
+    // taller than the room. Closed and opened again unasked, it waits undrawn until the terminal
+    // is wide enough; the mark goes, so the script prints Claude Code's whole status line again.
+    // A panel the person opened on a narrow terminal had no dock to leave, and one they closed
+    // is gone: both stay as they are.
+    if (isOpened && !isBusy && wasDocked && columns > 0 && columns < DOCK_COLUMNS) {
+      isBusy = true
+      void (async () => {
+        const panes = await $.ui.panes().catch(() => [])
+        if (!panes.some(pane => pane.id === PANE && pane.isPlaced)) return
+        isHidden = true
+        await $.ui.close({ id: PANE }).catch(() => undefined)
+        await $.ui.open({ id: PANE, title: 'Status' }).catch(() => undefined)
+        if (dockedMark) await $.process.run(['rm', '-f', dockedMark], { timeoutMs: 5000 }).catch(() => null)
+        isMarked = false
+      })().finally(() => {
+        isBusy = false
+      })
+    } else if (isHidden && !isBusy && columns >= DOCK_COLUMNS) {
+      // An unasked pane waits for 144 columns (110 once the person opened it): marked once drawn.
+      const panes = await $.ui.panes().catch(() => [])
+      if (panes.some(pane => pane.id === PANE && pane.isPlaced)) isHidden = false
+    }
+
     // The panel shows the status line now: the script leaves Claude Code's own one empty.
     // The first draws can come before session.start knows the mark, so a later one writes it.
-    if (isOpened && dockedMark && !isMarked) {
+    if (isOpened && !isHidden && !isBusy && dockedMark && !isMarked) {
       isMarked = true
       void $.fs.write(dockedMark, '').catch(() => {
         isMarked = false
