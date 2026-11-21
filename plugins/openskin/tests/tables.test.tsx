@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 const ACCENT = '#f0a6ec'
-const SURFACE = '#24242c'
+const MUTED = '#7f7f8a'
 
 type Found = { props: Record<string, unknown>; text: string }
 
@@ -24,10 +24,11 @@ const TABLE = [
   'That is all.',
 ].join('\n')
 
-/** The cells of the table: every Box drawn with a fixed width, in drawing order. */
-const cells = (boxes: Found[]) => boxes.filter(box => typeof box.props.width === 'number' && box.props.flexShrink === 1)
+/** The cells of the table: every Box drawn with a fixed width and a column of padding each side, in drawing order. */
+const cells = (boxes: Found[]) =>
+  boxes.filter(box => typeof box.props.width === 'number' && box.props.flexShrink === 1 && box.props.paddingX === 1)
 
-test('a table in a terminal reply is drawn as columns that start at their natural width and shrink to fit', async $ => {
+test('a table in a terminal reply is drawn as a grid of columns that start at their natural width and shrink to fit', async $ => {
   const ui = await $.ui.mount({ ...message(TABLE), surface: 'terminal' })
 
   // The prose around the table stays markdown; the table itself is not handed to the engine.
@@ -36,27 +37,39 @@ test('a table in a terminal reply is drawn as columns that start at their natura
   expect(markdown).toContain('That is all.')
   expect(markdown.some(text => text.includes('|'))).toBe(false)
 
-  // The header: bold, in the accent color, a dim rule under each cell.
+  // The header: bold, in the accent color.
   const header = await ui.find({ type: 'Text', text: 'What it does' })
   expect(header?.props).toMatchObject({ bold: true, color: ACCENT })
-  expect((await ui.findAll({ type: 'Text', text: /^─+$/ })).every(rule => rule.props.dimColor === true)).toBe(true)
-  expect((await ui.findAll({ type: 'Text', text: /^─+$/ })).length).toBe(2)
 
   // Body cells are markdown, so inline code and bold survive.
   expect(markdown).toContain('The **OpenCode** look and the panel')
   expect(markdown).toContain('`/board` keeps a list')
 
-  // Each column's width is its longest cell (2 columns of space after every column but the last),
-  // and every cell may shrink, so a row narrower than that wraps inside its cells instead of breaking.
+  // Each cell is its column's longest text plus a column of padding each side, and may shrink,
+  // so a row narrower than that wraps inside its cells instead of breaking.
   const all = cells(await ui.findAll({ type: 'Box' }))
-  expect(all.map(cell => cell.props.width)).toEqual([11, 31, 11, 31, 11, 31, 11, 31])
-  expect(all.every(cell => typeof cell.props.minWidth === 'number' && (cell.props.minWidth as number) >= 1)).toBe(true)
+  expect(all.map(cell => cell.props.width)).toEqual([11, 33, 11, 33, 11, 33, 11, 33])
+  expect(all.every(cell => typeof cell.props.minWidth === 'number' && (cell.props.minWidth as number) >= 3)).toBe(true)
 
-  // Odd body rows are striped with the surface color; the header and even rows are not painted.
-  const painted = all.filter(cell => cell.props.backgroundColor === SURFACE)
-  expect(painted.length).toBe(4)
-  expect(all.slice(2, 4).every(cell => cell.props.backgroundColor === SURFACE)).toBe(true)
-  expect(all.slice(6, 8).every(cell => cell.props.backgroundColor === SURFACE)).toBe(true)
+  // The grid, in the muted color: a rule above the table, under the header, between the rows
+  // and below the table, its joints where the column lines cross it.
+  const joints = await ui.findAll({ type: 'Text', text: /^[┌┬┐├┼┤└┴┘]$/ })
+  expect(joints.map(joint => joint.text).join('')).toBe('┌┬┐├┼┤├┼┤├┼┤└┴┘')
+  const rules = await ui.findAll({ type: 'Text', text: /^─+$/ })
+  expect(rules.map(rule => rule.text.length)).toEqual([11, 33, 11, 33, 11, 33, 11, 33, 11, 33])
+
+  // A column line on each side of every cell, as tall as the row: as many lines as the longest
+  // cell could wrap to, cut to the row's height by the Box that holds it.
+  const lines = await ui.findAll({ type: 'Text', text: /^│(\n│)*$/ })
+  expect(lines.length).toBe(12)
+  expect(lines[3]!.text.split('\n').length).toBe(31)
+  const holders = (await ui.findAll({ type: 'Box' })).filter(box => box.props.position === 'absolute')
+  expect(holders.length).toBe(12)
+  expect(holders.every(box => box.props.top === 0 && box.props.bottom === 0 && box.props.overflow === 'hidden')).toBe(true)
+  expect([...joints, ...rules, ...lines].every(part => part.props.color === MUTED)).toBe(true)
+
+  // No row is painted.
+  expect(all.some(cell => cell.props.backgroundColor !== undefined)).toBe(false)
   await ui.unmount()
 })
 
@@ -127,7 +140,7 @@ test(
 test('a column is as wide as its cells on screen: emoji and CJK characters take two columns', async $ => {
   const text = ['| Check | Result |', '|---|---|', '| lint | ✅ Passed |', '| city | 東京 |'].join('\n')
   const ui = await $.ui.mount({ ...message(text), surface: 'terminal' })
-  expect(cells(await ui.findAll({ type: 'Box' })).map(cell => cell.props.width)).toEqual([7, 9, 7, 9, 7, 9])
+  expect(cells(await ui.findAll({ type: 'Box' })).map(cell => cell.props.width)).toEqual([7, 11, 7, 11, 7, 11])
   await ui.unmount()
 })
 

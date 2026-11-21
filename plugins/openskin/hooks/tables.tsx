@@ -1,12 +1,13 @@
 import type { Elements, RenderChildren } from 'claude-code'
-import { paint, type Theme } from './theme'
+import type { Theme } from './theme'
 
 /**
  * Markdown tables in a reply, drawn by openskin on the terminal. The engine lays a table out for
  * the whole screen, not for the transcript column beside a docked pane, so a wide one breaks
  * every row there. Drawn as boxes, each column starts at its natural width and shrinks with the
  * column it sits in, its cells wrapping inside themselves: the layout fits it, with no state on
- * the pane's width, so opening, closing or resizing the pane needs nothing.
+ * the pane's width, so opening, closing or resizing the pane needs nothing. The grid is the
+ * engine's: a rule above, under the header, between rows and below, a line between columns.
  */
 
 export type Table = { header: string[]; rows: string[][] }
@@ -15,8 +16,8 @@ export type Piece = { kind: 'prose'; text: string } | { kind: 'table'; table: Ta
 /** Past this many cells a table is left to the engine: one Markdown per cell would cost too much. */
 export const MAX_CELLS = 300
 
-/** Columns of space after every column but the last. */
-const CELL_GAP = 2
+/** A rule's ends and the joints where the column lines cross it, by where the rule sits. */
+const JOINTS = { top: ['┌', '┬', '┐'], middle: ['├', '┼', '┤'], bottom: ['└', '┴', '┘'] } as const
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 /** A closing fence carries no info string: ```` ```ts ```` inside a fence is code. */
@@ -144,50 +145,78 @@ export const inlineCell = (cell: string) => {
 export type TableUi = Pick<Elements['terminal'], 'Box' | 'Text' | 'Markdown'>
 
 /**
- * A table as rows of cells: each cell a box as wide as its column (plus the gap after it) that
- * may shrink, down to a few columns, when the row does not fit. The header is bold in the accent
- * color over a dim rule, the cells markdown, the odd body rows on the surface color.
+ * A table as a grid: each cell a box as wide as its column plus a column of padding each side,
+ * that may shrink, down to a few columns, when the row does not fit, every rule cut to the same
+ * widths. A column line is a tall column of `│` in a box that spans its row and cuts what is
+ * below it, as no Text stretches to a row's height. The header is bold in the accent color, the
+ * cells markdown, the grid in the muted color.
  */
 export function drawTable({ Box, Text, Markdown }: TableUi, theme: Theme, table: Table, key: string) {
   const widths = columnWidths(table)
   const last = widths.length - 1
-  const stripe = paint(theme.surface)
+  const border = theme.muted
+  const span = (k: number) => ({ width: widths[k]! + 2, minWidth: Math.min(widths[k]!, 3) + 2, flexShrink: 1 })
 
-  const cell = (k: number, content: RenderChildren, background?: string) => (
-    <Box
-      key={`cell:${k}`}
-      flexDirection="column"
-      width={widths[k]! + (k === last ? 0 : CELL_GAP)}
-      minWidth={Math.min(widths[k]!, 3) + (k === last ? 0 : CELL_GAP)}
-      flexShrink={1}
-      paddingRight={k === last ? 0 : CELL_GAP}
-      backgroundColor={background}
-    >
-      {content}
+  const joint = (key: string, char: string) => (
+    <Box key={key} width={1} flexShrink={0}>
+      <Text color={border}>{char}</Text>
     </Box>
   )
 
+  const rule = (key: string, at: keyof typeof JOINTS) => {
+    const [left, inner, right] = JOINTS[at]
+
+    return (
+      <Box key={key} flexDirection="row">
+        {joint('edge', left)}
+        {widths.flatMap((width, k) => [
+          <Box key={`fill:${k}`} {...span(k)} height={1} overflow="hidden">
+            <Text color={border}>{'─'.repeat(width + 2)}</Text>
+          </Box>,
+          joint(`joint:${k}`, k === last ? right : inner),
+        ])}
+      </Box>
+    )
+  }
+
+  /** A row can wrap to at most one line per character of its longest cell. */
+  const line = (key: string, lines: number) => (
+    <Box key={key} width={1} flexShrink={0}>
+      <Box position="absolute" top={0} bottom={0} left={0} width={1} overflow="hidden" flexDirection="column">
+        <Text color={border}>{Array.from({ length: lines }, () => '│').join('\n')}</Text>
+      </Box>
+    </Box>
+  )
+
+  const row = (key: string, texts: string[], content: (text: string) => RenderChildren) => {
+    const lines = Math.max(1, ...texts.map(text => screenWidth(shownText(text))))
+
+    return (
+      <Box key={key} flexDirection="row" alignItems="stretch">
+        {line('edge', lines)}
+        {texts.flatMap((text, k) => [
+          <Box key={`cell:${k}`} {...span(k)} paddingX={1} flexDirection="column">
+            {content(text)}
+          </Box>,
+          line(`line:${k}`, lines),
+        ])}
+      </Box>
+    )
+  }
+
   return (
     <Box key={key} flexDirection="column">
-      <Box key="header" flexDirection="row" alignItems="stretch">
-        {table.header.map((text, k) =>
-          cell(k, [
-            <Text key="label" bold color={theme.accent} wrap="wrap">
-              {shownText(text) || ' '}
-            </Text>,
-            <Text key="rule" dimColor wrap="truncate-end">
-              {'─'.repeat(widths[k]!)}
-            </Text>,
-          ]),
-        )}
-      </Box>
-      {table.rows.map((row, r) => (
-        <Box key={`row:${r}`} flexDirection="row" alignItems="stretch">
-          {row.map((text, k) =>
-            cell(k, text ? <Markdown text={inlineCell(text)} /> : <Text> </Text>, r % 2 === 0 ? stripe : undefined),
-          )}
-        </Box>
+      {rule('rule:top', 'top')}
+      {row('header', table.header, text => (
+        <Text bold color={theme.accent} wrap="wrap">
+          {shownText(text) || ' '}
+        </Text>
       ))}
+      {table.rows.flatMap((cells, r) => [
+        rule(`rule:${r}`, 'middle'),
+        row(`row:${r}`, cells, text => (text ? <Markdown text={inlineCell(text)} /> : <Text> </Text>)),
+      ])}
+      {rule('rule:bottom', 'bottom')}
     </Box>
   )
 }
