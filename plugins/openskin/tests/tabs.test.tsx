@@ -142,3 +142,19 @@ test('/panel with an unknown tab names the tabs and opens nothing', async ($, on
   expect(opened).toEqual([])
   expect(await texts($)).toContain('✿ Status')
 })
+
+test('the shown tab is a solid block in the accent color, the others plain dim labels', async ($, on) => {
+  const { clock } = world(on)
+  await startSession($, clock)
+
+  await press($, 'tab:git')
+  const ui = await $.ui.mount(pane())
+  const filled = await ui.findAll({ type: 'Text', text: ' Git ' })
+  expect(filled.map(text => [text.props.backgroundColor, text.props.color])).toEqual([['#f0a6ec', '#24242c']])
+  const others = (await ui.findAll({ type: 'Text' })).filter(text => / (Panel|Summary|Docs) /.test(text.text ?? ''))
+  expect(others.map(text => text.text)).toEqual([' Panel ', ' Summary ', ' Docs '])
+  expect(others.every(text => text.props.backgroundColor === undefined)).toBe(true)
+  const buttons = (await ui.findAll({ type: 'Button' })).filter(button => String(button.props.key).startsWith('tab:'))
+  expect(buttons.map(button => button.props.label)).toEqual(['Panel', 'Git', 'Summary', 'Docs'])
+  await ui.unmount()
+})

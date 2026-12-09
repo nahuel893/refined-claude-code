@@ -13,7 +13,7 @@ Claude Code mods (function-hooks plugins) published as one marketplace. Public r
 ## Mods
 
 - **openskin**: the OpenCode look for the transcript (barred prompts and tool calls, reply band, framed shell commands with a clickable `[copy]` button in fullscreen, footer), every color an option. On the terminal, reply tables are drawn by `hooks/tables.tsx` as fixed-width cells that may shrink, so a table fits the transcript column beside the docked panel (the engine's `Markdown` lays tables out for the whole screen). It also owns:
-  - the status panel docked beside the transcript in fullscreen. A tab bar (`hooks/tabs.tsx`; a focus square, `■` while the pane has focus and `□` otherwise, then plain Buttons, hotkeys `p` `g` `s` `d` while the pane has focus) switches four tabs:
+  - the status panel docked beside the transcript in fullscreen. A tab bar (`hooks/tabs.tsx`; a focus square, `■` while the pane has focus and `□` otherwise, then plain Buttons, the shown tab a solid block in `accent` with its label in `surface`, hotkeys `p` `g` `s` `d` while the pane has focus) switches four tabs:
     - Panel: cards with the title on the border: Status (project, branch, changes), Context (a ten-cell bar in theme colors), Tokens, Usage, Board.
     - Git (`hooks/git.tsx`): read-only Status (staged, unstaged, untracked with `+/-`), Branches (current with ahead/behind, recent branches, worktrees), Log (5 commits), and a picked file's diff cut to the pane's rows. It polls git every 2.5 s and after each `tool.call`, only while shown, through `runGit` and `coalesce` from `hooks/project.tsx`.
     - Summary: the session summary card.
@@ -48,7 +48,7 @@ The panel reuses the user's status line script, which lives outside this repo:
   - `claude plugin test plugins/<mod>`
   - `tsc -p plugins/<mod>`, once the engine has laid the types in `.claude-plugin/types/` (gitignored).
 - Test-first for behavior changes. Observe RED, then GREEN. Regression tests sit next to the code they guard.
-- Last known test counts: openskin 193, command-register 44, board 28, summarize 9.
+- Last known test counts: openskin 194, command-register 44, board 28, summarize 9.
 - Artifacts (code, comments, docs, commit messages) are in English.
 
 ## Commits and publishing

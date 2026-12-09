@@ -516,6 +516,8 @@ export const registerStatusPanel = (on: On, theme: Theme, options: PluginOptions
             isFocused: e.props.isFocused,
             color: theme.accent,
             idleColor: theme.muted,
+            fill: theme.accent,
+            ink: theme.surface,
           })}
           {body}
         </Box>
