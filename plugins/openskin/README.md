@@ -117,7 +117,7 @@ Edits made outside Claude Code, such as a desktop theme script rewriting `~/.cla
 
 ## Status panel
 
-In the fullscreen layout the panel opens by itself beside the transcript (`/panel` opens it anywhere). Its top row is a tab bar: **Panel** (the cards below, shown first), **Git**, **Summary** and **Docs**, the shown one a solid block in the `accent` color with its label in the `surface` color, the others dim. Every part of it is a card: a rounded border in the `toolBar` color with the card's title drawn in its top edge, the cards stacked with no blank row between them, labels in the `muted` color and values bold.
+In the fullscreen layout the panel opens by itself beside the transcript (`/panel` opens it anywhere). Claude Code docks a pane only from 110 columns, and under that would put the whole panel over the prompt: when the terminal narrows under 110 columns (a split beside it, say), the panel hides and the whole status line comes back under the prompt, until the terminal is wide enough for the panel to dock again. One you open with `/panel` on a narrow terminal stays above the prompt. Its top row is a tab bar: **Panel** (the cards below, shown first), **Git**, **Summary** and **Docs**, the shown one a solid block in the `accent` color with its label in the `surface` color, the others dim. Every part of it is a card: a rounded border in the `toolBar` color with the card's title drawn in its top edge, the cards stacked with no blank row between them, labels in the `muted` color and values bold.
 
 ![/panel opening the status panel in a window under 144 columns](../../assets/features/panel.jpg)
 
