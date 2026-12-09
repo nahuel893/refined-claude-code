@@ -6,6 +6,7 @@ An OpenCode-style look for the Claude Code terminal transcript, as a Claude Code
 - Tool calls, their results and errors get blocks of their own, with a quieter bar.
 - Claude's replies are drawn without a bullet, on a background band of their own.
 - Shell commands in a reply are framed, so they stand apart from the prose. Each frame has a `[copy]` button on the right end of its top border: a click copies the whole command and the label reads `copied` for a moment (a failed copy shows a toast with the reason).
+- Markdown tables in a reply are drawn as columns that fit the transcript: on the terminal each column starts at its natural width and, when the table is wider than the room beside the docked panel, the columns narrow and each cell's text wraps inside its cell instead of breaking the row. The grid is Claude Code's own (`┌─┬─┐`, `│` between columns, a rule between rows) in the `muted` color, and the header is bold in the `accent` color.
 - Each turn closes with a footer: `▣ Claude · <model> · <duration>`.
 
 - In fullscreen, a status panel of cards docks beside the transcript: the project's directory, git branch and uncommitted changes with your status line script's output, one row per part; how full the context window is; each turn's tokens; your subscription's 5-hour and weekly windows; then the session's board. Tabs switch it to a read-only Git view (status, branches, the last commits, a file's diff), to the session's summary, or to the project's reference documents, which Claude keeps listed through a `docs` tool and you read in the panel.
@@ -185,7 +186,7 @@ Once the panel docks it creates `~/.cache/openskin/docked/<session id>`, and the
 
 ## Limits
 
-A mod can only restyle what Claude Code lets it draw. The prompt input box has no hook, so its look follows `/theme`. Rows the engine draws itself (the spinner, system notices) keep their own look.
+A mod can only restyle what Claude Code lets it draw. The prompt input box has no hook, so its look follows `/theme`. Rows the engine draws itself (the spinner, system notices) keep their own look. A reply table openskin draws ignores column alignment (`:--:`); one inside a quote or a list item, or of more than 300 cells, is left to Claude Code, as are tables when `opencodeStyle` is off and on the desktop app.
 
 ## Development
 
