@@ -24,14 +24,40 @@ test('every preset sets every color option but the panel background, and a dark 
     'kanagawa-wave',
     'everforest',
     'one-dark',
+    'classic',
   ])
   for (const preset of Object.values(PRESETS)) {
-    const { theme, ...colors } = preset
+    const { theme, opencodeStyle, ...colors } = preset
     expect(['dark', 'light']).toContain(theme)
+    expect(typeof opencodeStyle).toBe('boolean')
     expect(Object.keys(colors).sort()).toEqual(COLOR_FIELDS)
   }
   const { panelBackground: _, ...skinned } = THEME_DEFAULTS
-  expect(PRESETS.default).toEqual({ theme: 'dark', ...skinned })
+  expect(PRESETS.default).toEqual({ theme: 'dark', opencodeStyle: true, ...skinned })
+})
+
+test("classic turns the OpenCode look off, for Claude Code's own dark transcript; every other preset keeps it on", async () => {
+  expect(PRESETS.classic).toMatchObject({ theme: 'dark', opencodeStyle: false, background: 'none' })
+  for (const [name, preset] of Object.entries(PRESETS)) {
+    if (name !== 'classic') expect(preset.opencodeStyle).toBe(true)
+  }
+})
+
+test('/skin classic switches the look off with its colors, and /skin default switches it back on', async ($, on) => {
+  const sets: Record<string, unknown> = {}
+  on('config.set', ($, e) => {
+    sets[e.key] = e.value
+    return { value: e.value }
+  })
+
+  const { text } = await $.command.run(typed('classic'))
+
+  expect(sets).toMatchObject({ theme: 'dark', 'openskin.opencodeStyle': false, 'openskin.background': 'none' })
+  expect(text).toBe("Applied the classic preset with Claude Code's dark theme.")
+
+  await $.command.run(typed('default'))
+
+  expect(sets).toMatchObject({ 'openskin.opencodeStyle': true, 'openskin.background': '#1c1c22' })
 })
 
 test('with the status panel off, /skin is registered at the start of an interactive session', { options: { statusPanel: false } }, async ($, on) => {
@@ -77,6 +103,7 @@ test('/skin <name> sets the theme and every color option of that preset', async 
 
   expect(sets).toEqual({
     theme: 'dark',
+    'openskin.opencodeStyle': true,
     'openskin.accent': '#88c0d0',
     'openskin.surface': '#3b4252',
     'openskin.toolBar': '#4c566a',
@@ -139,7 +166,7 @@ test('a refused option is reported, the rest still applied', async ($, on) => {
 
   const { text } = await $.command.run(typed('tokyonight'))
 
-  expect(sets).toHaveLength(7)
+  expect(sets).toHaveLength(8)
   expect(text).toContain('theme')
   expect(text).toContain('set by managed settings')
 })
