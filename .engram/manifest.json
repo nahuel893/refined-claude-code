@@ -8,6 +8,14 @@
       "sessions": 6,
       "memories": 14,
       "prompts": 0
+    },
+    {
+      "id": "580c80ad",
+      "created_by": "nh",
+      "created_at": "2026-12-10T00:25:36.534146567Z",
+      "sessions": 1,
+      "memories": 14,
+      "prompts": 0
     }
   ]
 }
