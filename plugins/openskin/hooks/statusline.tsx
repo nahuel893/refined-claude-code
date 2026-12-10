@@ -233,6 +233,9 @@ export const registerStatusPanel = (on: On, theme: Theme, options: PluginOptions
   const pollDocs = async () => {
     await pollDocsView?.()
   }
+  // Binds what hangs on the session id again, once /clear, /resume, /branch or a rewind swapped it:
+  // known once session.start has run.
+  let rebind: ((id: string) => Promise<void>) | null = null
   // A tab shown by a press or /panel: the Git tab reads git at once, the Docs tab the index.
   const onShow = async (tab: PanelTab) => {
     if (tab === 'git') await pollGit()
@@ -255,14 +258,24 @@ export const registerStatusPanel = (on: On, theme: Theme, options: PluginOptions
     if (!home || !id) return next(e)
     homeDir = home
 
-    const source = `${home}/${SESSIONS}/${id}.json`
     const script = `${home}/${SCRIPT}`
-    dockedMark = `${home}/${DOCKED}/${id}`
+    let source = ''
     let seenMtime = -1
     let seenJson = ''
     let isBusy = false
-    const pollNotes = startNotes($, home, e.cwd, id)
-    const pollProject = startProject($, e.cwd)
+    let pollNotes: () => Promise<void> = async () => undefined
+    let pollProject: (dir?: string) => Promise<void> = async () => undefined
+    // Everything read for one session id. A new id starts each reader afresh: the swapped-in
+    // session's state is empty, so what the last one drew is written again.
+    const bind = (sessionId: string) => {
+      source = `${home}/${SESSIONS}/${sessionId}.json`
+      dockedMark = `${home}/${DOCKED}/${sessionId}`
+      seenMtime = -1
+      seenJson = ''
+      pollNotes = startNotes($, home, e.cwd, sessionId)
+      pollProject = startProject($, e.cwd)
+    }
+    bind(id)
     gitView = startGitView($, e.cwd)
     let ticks = 0
 
@@ -303,6 +316,21 @@ export const registerStatusPanel = (on: On, theme: Theme, options: PluginOptions
     void refresh()
     void pollProject()
     await pollNotes()
+
+    rebind = async sessionId => {
+      const oldMark = dockedMark
+      bind(sessionId)
+      // The old session's mark goes; the band marks the new one at its next draw.
+      isMarked = false
+      if (oldMark !== dockedMark) await $.process.run(['rm', '-f', oldMark], { timeoutMs: 5000 }).catch(() => null)
+      await Promise.allSettled([startContextMeter($), startTokenMeter($), startUsageMeter($, e.isInteractive)])
+      gitView = startGitView($, e.cwd)
+      pollDocsView = startDocsView($, home, e.cwd)
+      void refresh()
+      void pollProject()
+      await pollNotes()
+    }
+
     $.clock.every(REFRESH_MS, () => {
       void refresh()
       void pollNotes()
@@ -333,11 +361,23 @@ export const registerStatusPanel = (on: On, theme: Theme, options: PluginOptions
     return next(e)
   })
 
+  // /clear ends the session with no session.start after it: the meters keep their timers, and the
+  // swap starts them again on the new session.
   on('session.end', ($, e, next) => {
-    stopContextMeter()
-    stopUsageMeter()
+    if (e.reason !== 'clear') {
+      stopContextMeter()
+      stopUsageMeter()
+    }
     return next(e)
   })
+
+  // A swap binds a new session id (or, refused, keeps the one there was).
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    const id = await $.session.id().catch(() => '')
+    if (rebind && id && `${homeDir}/${DOCKED}/${id}` !== dockedMark) await rebind(id)
+    return result
+  }).catch(($, e, next) => next(e))
 
   on('session.measure', async ($, e, next) => {
     await Promise.all([measureContext($, e), measureUsage($, e.rateLimits)])

@@ -221,6 +221,78 @@ test('a panel the person opened on a narrow terminal stays where the engine put 
   expect(calls.filter(call => call === 'close' || call.startsWith('rm'))).toEqual([])
 })
 
+test('after /clear the panel follows the new session: its mark, its status line input and its cards', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  let id = 'session-1'
+  const calls: string[] = []
+  on('env.get', () => ({ value: '/home/test' }))
+  on('session.id', () => ({ value: id }))
+  on('fs.stat', ($, e) => {
+    const path = (e as { path: string }).path
+    return path.includes('/sessions/') ? { value: { mtimeMs: 1 } as never } : { deny: 'no file' }
+  })
+  on('fs.read', ($, e) => ({ value: JSON.stringify({ session_id: (e as { path: string }).path }) }))
+  on('fs.write', ($, e) => {
+    calls.push(`write ${(e as { path: string }).path}`)
+    return { value: undefined }
+  })
+  on('process.run', ($, e) => {
+    const { argv, init } = e as { argv: string[]; init?: { stdin?: string } }
+    if (argv[0] === 'rm') calls.push(argv.join(' '))
+    const stdout = init?.stdin?.includes('session-2.json') ? '[Two]\n' : '[One]\n'
+    return { value: { exitCode: 0, stdout, stderr: '' } as never }
+  })
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'openskin-status', title: 'Status', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('command.register', () => ({ value: { command: 'panel' } }))
+  on('store.get', () => ({ value: undefined }))
+  on('session.start', ($, e) => ({ cwd: e.cwd }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }))
+  // /clear binds a new session id, and no session.start follows it. `{ id }` is core's alone, so
+  // the bottom here moves the id the session reports and answers the swap as settled.
+  on('session.load', () => {
+    id = 'session-2'
+    return { skip: 'the kit binds no session' }
+  })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  const band = async () => {
+    const ui = await $.ui.mount({ ...FULLSCREEN_BAND, surface: 'terminal' })
+    await ui.findAll({ type: 'Text' })
+    await ui.unmount()
+  }
+  const paneTexts = async () => {
+    const ui = await $.ui.mount({
+      plugin: 'openskin',
+      component: 'Pane',
+      requestId: 'openskin-status',
+      surface: 'terminal',
+      props: { title: 'Status', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
+    })
+    const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
+    await ui.unmount()
+    return texts
+  }
+
+  await $.session.start({ cwd: '/project', surface: 'terminal', isInteractive: true })
+  await clock.advance(1500)
+  await band()
+  expect(calls).toEqual(['write /home/test/.cache/openskin/docked/session-1'])
+  expect(await paneTexts()).toContain('[One]')
+
+  calls.length = 0
+  await $.session.load({ messages: [] })
+  await clock.advance(1500)
+  await band()
+
+  // The old mark goes and the new session is marked, so the script trims the new session's line.
+  expect(calls).toEqual(['rm -f /home/test/.cache/openskin/docked/session-1', 'write /home/test/.cache/openskin/docked/session-2'])
+  // The Status card reads the new session's status line input.
+  expect(await paneTexts()).toContain('[Two]')
+})
+
 test('with nothing stored the band is the engine alone', async ($, on) => {
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
