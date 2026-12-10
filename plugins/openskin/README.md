@@ -10,7 +10,7 @@ An OpenCode-style look for the Claude Code terminal transcript, as a Claude Code
 - Each turn closes with a footer: `▣ Claude · <model> · <duration>`.
 
 - In fullscreen, a status panel of cards docks beside the transcript: the project's directory, git branch and uncommitted changes with your status line script's output, one row per part; how full the context window is; each turn's tokens; your subscription's 5-hour and weekly windows; then the session's board. Tabs switch it to a read-only Git view (status, branches, the last commits, a file's diff), to the session's summary, or to the project's reference documents, which Claude keeps listed through a `docs` tool and you read in the panel.
-- `/skin` switches every color at once between ten presets (Tokyo Night, Catppuccin, Gruvbox, Nord, Rose Pine, Kanagawa, Everforest, One Dark and more), and Claude Code's own theme with them.
+- `/skin` switches every color at once between twelve presets (Tokyo Night, Catppuccin, Gruvbox, Nord, Rose Pine, Kanagawa, Everforest, One Dark and more), and Claude Code's own theme with them. `/skin classic` goes back to Claude Code's own dark transcript.
 
 Every color is an option, and each part (the OpenCode look, the command frames, the status panel) can be switched off on its own.
 
@@ -60,7 +60,9 @@ With `opencodeStyle` off and `commandFrames` on, Claude Code keeps its own trans
 
 ## Themes
 
-`/skin` lists the presets; `/skin <name>` applies one. A preset sets every color option above and switches Claude Code's own theme to dark or light to match. It changes the same settings `/plugin configure` does, so the mod reloads with the new colors, and `/skin default` brings back the defaults.
+`/skin` lists the presets; `/skin <name>` applies one. A preset sets every color option above, switches Claude Code's own theme to dark or light to match, and turns the OpenCode look (`opencodeStyle`) on. It changes the same settings `/plugin configure` does, so the mod reloads with the new colors, and `/skin default` brings back the defaults.
+
+`classic` is the exception: it turns the OpenCode look off, for Claude Code's own dark transcript. Replies have no band, your prompts sit on Claude Code's plain grey row, and tool calls keep their `⎿` rows. The shell command frames, the reply tables and the status panel stay.
 
 | Preset | Theme | `accent` | `surface` | `toolBar` | `error` | `muted` | `command` | `background` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -75,6 +77,7 @@ With `opencodeStyle` off and `commandFrames` on, Claude Code keeps its own trans
 | `kanagawa-wave` | dark | `#d27e99` | `#2a2a37` | `#54546d` | `#e46876` | `#938aa9` | `#7fb4ca` | `#16161d` |
 | `everforest` | dark | `#a7c080` | `#343f44` | `#475258` | `#e67e80` | `#9da9a0` | `#83c092` | `#232a2e` |
 | `one-dark` | dark | `#61afef` | `#2c313c` | `#3e4451` | `#e06c75` | `#828997` | `#56b6c2` | `#21252b` |
+| `classic` | dark | `claude` | `#24242c` | `#55555f` | `#ff6b5b` | `#7f7f8a` | `bashBorder` | `none` |
 
 A setting that something else controls, such as a theme fixed by managed settings, is left as it is, and `/skin` names it in its reply.
 
@@ -110,6 +113,7 @@ openskin draws on top of your terminal's own background, and a mod cannot change
 | `kanagawa-wave` | `#1f1f28` |
 | `everforest` | `#2d353b` |
 | `one-dark` | `#282c34` |
+| `classic` | `#000000` or any near-black |
 
 Most terminals ship these themes, so picking the same theme there is usually enough. In kitty, for example, `kitty +kitten themes` applies one, or `background #1a1b26` in `kitty.conf` sets the color by hand. A desktop theme script can switch the terminal, `panelBackground` and the openskin colors in one step; see the paragraph below.
 
